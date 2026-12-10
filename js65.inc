@@ -6,11 +6,12 @@
 
 .segment "ZEROPAGE" :mem $0000 :size $0100 :bss :fill
 .segment "VARS" :mem $0100 :size $0700 :bss :fill
-.segment "HIVARS" :mem $69e0 :size $0017 :bss :fill
+.segment "HIVARS" :mem $69e0 :size $0019 :bss :fill
 .segment "FT_SAVE_BUFFER" :mem $66c0 :size $0140 :bss :fill
 
-.segment "BANKC_LOW" :bank $0c :mem $878c :size $0442 :off $1879c
+.segment "BANKC_LOW" :bank $0c :mem $878c :size $0474 :off $1879c
 .segment "ENEMY_TRACK_TABLES" :bank $0c :mem $8c00 :size $0200 :off $18c10
+.segment "VICTORY_FANFARES" :bank $0c :mem $8e00 :size $0200 :off $18e10
 .segment "BANKC_HIGH" :bank $0c :mem $9e00 :size $0200 :off $19e10
 .segment "BANKD" :bank $0d :mem $ac09 :size $0015 :off $1ac19
 .segment "BANK1F" :bank $1f :mem $8000 :size $00b1 :off $3e010
