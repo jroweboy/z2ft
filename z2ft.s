@@ -62,17 +62,17 @@ PALACE_TRACK_IDX = 9
 BOSS_TRACK_IDX = $b
 CRYSTAL_FANFARE_TRACK_IDX = $c
 GREAT_PALACE_TRACK_IDX = $d
-ENDING_TRACK_IDX = $f
+GAME_COMPLETE_TRACK_IDX = $f
 CREDITS_TRACK_IDX = $10
-GAME_COMPLETE_TRACK_IDX = $11
+FINAL_PALACE_CLEAR_TRACK_IDX = $11
 DARK_LINK_TRACK_IDX = $12
 
 ; Custom timer we run since normally the game just waits for the audio tracks to finish
 ; but we can't guarantee the music finishes here, so we just cut the music after the tracks
-; are supposed to end + an extra second of wiggle room
-CRYSTAL_FANFARE_FRAMES = 312 + 60
-GAME_COMPLETE_FRAMES = 264 + 60
-
+; are supposed to end
+CRYSTAL_FANFARE_FRAMES = 312
+; there's about two extra seconds before the final scene
+FINAL_PALACE_CLEAR_FRAMES = 264 + 120
 TRACK_FLAG_FANFARE = 1 ; Do not save to previous track if preempted
 
 MUSIC_CMDS_START = $80
@@ -720,7 +720,7 @@ UpdateSound:
 	; Victory fanfares always start from the beginning.
 	cmp #CRYSTAL_FANFARE_TRACK_IDX
 	beq @LoadTrack
-	cmp #GAME_COMPLETE_TRACK_IDX
+	cmp #FINAL_PALACE_CLEAR_TRACK_IDX
 	beq @LoadTrack
 	cmp PrevFtTrack
 	beq @RestoreFtTrack
@@ -1085,10 +1085,10 @@ GameTrackIdxMap:
 	; Great Palace and ending
 	.byte BEGIN_ENCOUNTER_CMD ; 1
 	.byte RESUME_ENCOUNTER_CMD ; 2
-	.byte ENDING_TRACK_IDX ; 4
+	.byte GAME_COMPLETE_TRACK_IDX ; 4
 	.byte CREDITS_TRACK_IDX ; 8
 	.byte ITEM_FANFARE_TRACK_IDX ; 10
-	.byte GAME_COMPLETE_TRACK_IDX ; 20
+	.byte FINAL_PALACE_CLEAR_TRACK_IDX ; 20
 	.byte DARK_LINK_TRACK_IDX ; 40
 	.byte STOP_MUSIC_CMD ; 80
 .endrepeat
@@ -1113,7 +1113,7 @@ TrackFlags:
 	.res 3, 0
 	.byte TRACK_FLAG_FANFARE ; c (crystal fanfare)
 	.res 4, 0
-	.byte TRACK_FLAG_FANFARE ; 11 (game complete fanfare)
+	.byte TRACK_FLAG_FANFARE ; 11 (final palace clear fanfare)
 	.byte 0                  ; 12 (Dark Link)
 	.res MAX_TRACKS - $13, 0
 
@@ -1209,17 +1209,17 @@ ENEMY_TRACK_TABLES_FREE_SPACE:
 .proc StartVictoryFanfare
 	ldx CurTrack
 	cpx #CRYSTAL_FANFARE_TRACK_IDX
-	bne @CheckGameComplete
+	bne @CheckFinalPalaceClear
 
 	lda #<(CRYSTAL_FANFARE_FRAMES + 1)
 	ldy #>(CRYSTAL_FANFARE_FRAMES + 1)
 	bne @SetTimer
 
-@CheckGameComplete:
-	cpx #GAME_COMPLETE_TRACK_IDX
+@CheckFinalPalaceClear:
+	cpx #FINAL_PALACE_CLEAR_TRACK_IDX
 	bne @Done
-	lda #<(GAME_COMPLETE_FRAMES + 1)
-	ldy #>(GAME_COMPLETE_FRAMES + 1)
+	lda #<(FINAL_PALACE_CLEAR_FRAMES + 1)
+	ldy #>(FINAL_PALACE_CLEAR_FRAMES + 1)
 
 @SetTimer:
 	sta VictoryFramesLeft
