@@ -67,6 +67,12 @@ CREDITS_TRACK_IDX = $10
 GAME_COMPLETE_TRACK_IDX = $11
 DARK_LINK_TRACK_IDX = $12
 
+; Custom timer we run since normally the game just waits for the audio tracks to finish
+; but we can't guarantee the music finishes here, so we just cut the music after the tracks
+; are supposed to end + an extra second of wiggle room
+CRYSTAL_FANFARE_FRAMES = 312 + 60
+GAME_COMPLETE_FRAMES = 264 + 60
+
 TRACK_FLAG_FANFARE = 1 ; Do not save to previous track if preempted
 
 MUSIC_CMDS_START = $80
@@ -229,8 +235,10 @@ SavedBhopTemps: .res NUM_BHOP_TEMPS
 SavedFtTrack: .byte 0 ; $80 if none
 SavedFtEngineBank: .byte 0
 SavedFtBank: .byte 0
+VictoryFramesLeft: .word 0
 
 END_HIVARS:
+.assert END_HIVARS <= AreaEntranceIndex, lderror, "Sound variables overlap the area entrance index"
 
 .segment "FT_SAVE_BUFFER"
 FtSaveBuff: .res FT_SAVE_BUFF_SIZE
@@ -401,6 +409,14 @@ UpdateSound:
 	ora Square2SfxToPlay
 	and #$7 ; Death, falling, entering/exiting enemy encounter, 
 	beq @CallUpdate
+
+	; Stop the fanfare music after the timer expires
+	lda VictoryFramesLeft
+	ora VictoryFramesLeft + 1
+	beq :+
+	jsr StopVictoryFanfare
+	jsr StopNativeTrack
+:
 	
 	ldx #$0
 	stx PlayingFt ; Soft stop play
@@ -418,6 +434,8 @@ UpdateSound:
 	bne @AlreadyInit
 	
 @Initialize:
+	sta VictoryFramesLeft
+	sta VictoryFramesLeft + 1
 	sta PlayingFt
 
 	sta TrackIdxToPlay
@@ -559,6 +577,12 @@ UpdateSound:
 @RecheckIdxToPlay:
 	pha
 
+	; Cut fanfare track if its ended
+	lda VictoryFramesLeft
+	ora VictoryFramesLeft + 1
+	beq :+
+	jsr StopVictoryFanfare
+:
 	lda #$0
 	sta PlayingFt
 	sta TrackToPlay
@@ -615,7 +639,7 @@ UpdateSound:
 	rol CurSfxChans
 
 @CallUpdate:
-	jsr CallUpdateFtMusic
+	jsr UpdateGameFtMusic
 	
 @AfterUpdate:
 	lda TrackIdxToPlay
@@ -693,12 +717,18 @@ UpdateSound:
 	sbc #$1
 	
 @IsTrack0:
+	; Victory fanfares always start from the beginning.
+	cmp #CRYSTAL_FANFARE_TRACK_IDX
+	beq @LoadTrack
+	cmp #GAME_COMPLETE_TRACK_IDX
+	beq @LoadTrack
 	cmp PrevFtTrack
 	beq @RestoreFtTrack
 	
 	cmp SavedFtTrack
 	beq @LoadSavedFtTrack
 	
+@LoadTrack:
 	asl a
 	tax
 	
@@ -767,6 +797,7 @@ UpdateSound:
 	sta FtAddrToPlay + 1
 	
 	sta PlayingFt
+	jsr StartVictoryFanfare
 	
 @Return0:
 	lda #$0
@@ -1171,7 +1202,86 @@ ENEMY_TRACK_TABLES_FREE_SPACE:
 .assert BossTrackMap = $8dc0, lderror, "Boss map address mismatch"
 .assert ENEMY_TRACK_TABLES_FREE_SPACE = $8e00, lderror, "Area table size mismatch"
 
+.segment "VICTORY_FANFARES"
+.org $8e00
 
+; Start the countdown one frame above the limit because it ticks before playback.
+.proc StartVictoryFanfare
+	ldx CurTrack
+	cpx #CRYSTAL_FANFARE_TRACK_IDX
+	bne @CheckGameComplete
+
+	lda #<(CRYSTAL_FANFARE_FRAMES + 1)
+	ldy #>(CRYSTAL_FANFARE_FRAMES + 1)
+	bne @SetTimer
+
+@CheckGameComplete:
+	cpx #GAME_COMPLETE_TRACK_IDX
+	bne @Done
+	lda #<(GAME_COMPLETE_FRAMES + 1)
+	ldy #>(GAME_COMPLETE_FRAMES + 1)
+
+@SetTimer:
+	sta VictoryFramesLeft
+	sty VictoryFramesLeft + 1
+	; Keep the game's music status set until bhop halts or the timer expires.
+	lda RevTrackFlagMap, x
+	sta CurNativeTrack
+@Done:
+	rts
+.endproc
+
+.proc UpdateGameFtMusic
+	lda VictoryFramesLeft
+	ora VictoryFramesLeft + 1
+	bne @Victory
+	jmp CallUpdateFtMusic
+
+@Victory:
+	lda IsPaused
+	bne @Play
+	lda VictoryFramesLeft
+	bne :+
+	dec VictoryFramesLeft + 1
+:
+	dec VictoryFramesLeft
+	lda VictoryFramesLeft
+	ora VictoryFramesLeft + 1
+	beq @Finish
+
+@Play:
+	jsr CallUpdateFtMusic
+	; Check for song end. Cxx stops the song, which ends up in BHOP::tempo
+	lda BHOP::tempo
+	bne @Done
+
+@Finish:
+	jsr StopVictoryFanfare
+	sta TrackIdxToPlay ; a = NO_FT_TRACK_TO_PLAY to set it back to the area track
+@Done:
+	rts
+.endproc
+
+.proc StopVictoryFanfare
+	lda BHOP::dpcm_status
+	and #BHOP::DPCM_ENABLED
+	beq :+
+	lda #$0f
+	sta ApuStatus_4015
+	lda #0
+	sta DmcCounter_4011
+:
+	lda #0
+	sta VictoryFramesLeft
+	sta VictoryFramesLeft + 1
+	lda #NO_FT_TRACK_TO_PLAY
+	sta PrevFtTrack
+	rts
+.endproc
+
+
+
+.assert * <= $9000, lderror, "Victory fanfare code overlaps the native sound driver"
 
 .segment "BANKC_HIGH"	
 .ifndef Z2FT_PATCH_ONLY
